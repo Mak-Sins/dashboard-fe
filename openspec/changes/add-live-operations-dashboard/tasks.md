@@ -7,17 +7,17 @@
 
 ## 2. Online Order Service Recent-Order Endpoint
 
-- [ ] 2.1 Add a read-only `GET /api/v1/orders/recent` endpoint capped at 30 results, projecting only order ID, order type, submission time, optional fulfillment type, and product IDs; add the `(submitted_at DESC, order_id ASC)` index and update the service README to mark the endpoint temporary/local-only; verify projection, ordering, limit, read-only behavior, and index migration with `OrderControllerTests` and `OrderPersistenceIntegrationTests`.
+- [x] 2.1 Implement the Online Order Service's read-only `GET /api/v1/orders/recent` endpoint, capped at 30 results and projecting only order ID, order type, submission time, optional fulfillment type, and product IDs; add the `(submitted_at DESC, order_id ASC)` index and document the endpoint as temporary/local-only in that service's README; verify projection, ordering, limit, read-only behavior, and index migration with `OrderControllerTests`, `OrderPersistenceIntegrationTests`, and `OrderSchemaMigrationTests`.
 
 ## 3. In-Store Order Service Recent-Order Endpoint
 
-- [ ] 3.1 Add a read-only `GET /api/v1/orders/recent` endpoint capped at 30 results, projecting only order ID, order type, submission time, optional fulfillment type, and product IDs; add the `(submitted_at DESC, order_id ASC)` index and update the service README to mark the endpoint temporary/local-only; verify projection, ordering, limit, read-only behavior, and index migration with `OrderControllerTests` and `OrderPersistenceIntegrationTests`.
+- [x] 3.1 Implement the In-Store Order Service's read-only `GET /api/v1/orders/recent` endpoint, capped at 30 results and projecting only order ID, order type, submission time, optional fulfillment type, and product IDs; add the `(submitted_at DESC, order_id ASC)` index and document the endpoint as temporary/local-only in that service's README; verify projection, ordering, limit, read-only behavior, and index migration with `OrderControllerTests`, `OrderPersistenceIntegrationTests`, and `OrderSchemaMigrationTests`.
 
 ## 4. Dashboard Views and Refresh
 
 - [ ] 4.1 Build the driver table from the proxied courier snapshot with ID, city, state-change time, next-transition time, readable empty transition values, and text-plus-color state labels; verify each state and timestamp renders correctly.
 - [ ] 4.2 Build the order table by merging both bounded service responses, sorting by submission time with a deterministic tie-break, and displaying the latest 30 with IDs, order types, product IDs, optional fulfillment types, and submission times; verify mixed-source ordering, ties, empty results, and the 30-row cap.
-- [ ] 4.3 Implement one-second polling without overlapping requests, per-source last-success/error indicators, and stale-data behavior; add focused frontend tests for polling, ordering, and time formatting, and document local setup/startup in `dashboard-fe/README.md`; verify frontend tests and the Vite production build pass.
+- [ ] 4.3 Implement one-second polling without overlapping requests, per-source last-success/error indicators, and stale-data behavior; add focused frontend tests for polling, independent service failures/stale data, and time formatting; add a root `README.md` with local setup/startup instructions; verify frontend tests and the Vite production build pass.
 
 ## 5. Local Stack Verification
 
