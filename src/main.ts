@@ -1,4 +1,12 @@
 import './style.css'
+import {
+  createDataSourceState,
+  formatLocalTime,
+  formatRefreshTime,
+  refreshDataSource,
+  startPolling,
+  type DataSourceState,
+} from './dashboardLogic.ts'
 
 interface DriverSnapshot {
   driverId: string
@@ -44,8 +52,8 @@ app.innerHTML = `
           <p class="eyebrow eyebrow--dark">Delivery</p>
           <h2 id="drivers-heading">Courier status</h2>
         </div>
-        <p id="snapshot-status" class="snapshot-status" role="status" aria-live="polite">
-          Loading courier snapshot...
+        <p id="delivery-status" class="source-status" aria-live="off">
+          Delivery: waiting for the first successful refresh.
         </p>
       </div>
       <div class="table-scroll">
@@ -70,9 +78,14 @@ app.innerHTML = `
           <p class="eyebrow eyebrow--dark">Orders</p>
           <h2 id="orders-heading">Recent orders</h2>
         </div>
-        <p id="orders-status" class="snapshot-status" role="status" aria-live="polite">
-          Loading recent orders...
-        </p>
+        <div class="source-status-list" aria-label="Recent-order source freshness">
+          <p id="online-orders-status" class="source-status" aria-live="off">
+            Online Order Service: waiting for the first successful refresh.
+          </p>
+          <p id="in-store-orders-status" class="source-status" aria-live="off">
+            In-Store Order Service: waiting for the first successful refresh.
+          </p>
+        </div>
       </div>
       <div class="table-scroll">
         <table class="order-table">
@@ -100,29 +113,30 @@ function requireElement<T extends Element>(element: T | null, message: string): 
   return element
 }
 
-const snapshotStatus = requireElement(
-  app.querySelector<HTMLParagraphElement>('#snapshot-status'),
-  'Dashboard snapshot status element was not found.',
+const deliveryStatus = requireElement(
+  app.querySelector<HTMLParagraphElement>('#delivery-status'),
+  'Dashboard Delivery status element was not found.',
 )
 const driverRows = requireElement(
   app.querySelector<HTMLTableSectionElement>('#driver-rows'),
   'Dashboard driver table body was not found.',
 )
-const ordersStatus = requireElement(
-  app.querySelector<HTMLParagraphElement>('#orders-status'),
-  'Dashboard orders status element was not found.',
+const onlineOrdersStatus = requireElement(
+  app.querySelector<HTMLParagraphElement>('#online-orders-status'),
+  'Dashboard Online Order Service status element was not found.',
+)
+const inStoreOrdersStatus = requireElement(
+  app.querySelector<HTMLParagraphElement>('#in-store-orders-status'),
+  'Dashboard In-Store Order Service status element was not found.',
 )
 const orderRows = requireElement(
   app.querySelector<HTMLTableSectionElement>('#order-rows'),
   'Dashboard order table body was not found.',
 )
 
-const timeFormatter = new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'Europe/Belgrade',
-  hour: '2-digit',
-  minute: '2-digit',
-  hourCycle: 'h23',
-})
+let deliveryState = createDataSourceState<DriverSnapshot[]>([])
+let onlineOrdersState = createDataSourceState<OrderSummary[]>([])
+let inStoreOrdersState = createDataSourceState<OrderSummary[]>([])
 
 const stateClassNames: Record<DriverSnapshot['state'], string> = {
   RED: 'state-badge--red',
@@ -263,10 +277,6 @@ function mergeRecentOrders(onlineOrders: OrderSummary[], inStoreOrders: OrderSum
     .slice(0, 30)
 }
 
-function formatTime(timestamp: string): string {
-  return timeFormatter.format(new Date(timestamp))
-}
-
 function createTextCell(value: string): HTMLTableCellElement {
   const cell = document.createElement('td')
   cell.textContent = value
@@ -277,12 +287,12 @@ function createTimeCell(timestamp: string): HTMLTableCellElement {
   const cell = document.createElement('td')
   const time = document.createElement('time')
   time.dateTime = timestamp
-  time.textContent = formatTime(timestamp)
+  time.textContent = formatLocalTime(timestamp)
   cell.append(time)
   return cell
 }
 
-function renderDrivers(drivers: DriverSnapshot[], emptyMessage = 'No drivers in the courier snapshot.'): void {
+function renderDrivers(drivers: DriverSnapshot[], emptyMessage: string): void {
   driverRows.replaceChildren()
 
   if (drivers.length === 0) {
@@ -321,7 +331,7 @@ function renderDrivers(drivers: DriverSnapshot[], emptyMessage = 'No drivers in 
   }
 }
 
-function renderOrders(orders: OrderSummary[], emptyMessage = 'No recent orders.'): void {
+function renderOrders(orders: OrderSummary[], emptyMessage: string): void {
   orderRows.replaceChildren()
 
   if (orders.length === 0) {
@@ -359,46 +369,84 @@ async function fetchRecentOrders(
   return parseRecentOrders(await response.json(), serviceName, source)
 }
 
-async function loadCourierSnapshot(): Promise<void> {
-  try {
+function renderSourceStatus<T>(
+  element: HTMLParagraphElement,
+  sourceName: string,
+  state: DataSourceState<T>,
+): void {
+  if (state.error) {
+    element.textContent = state.lastSuccessAt === null
+      ? `${sourceName}: unavailable; no successful refresh yet; ${state.error}`
+      : `${sourceName}: stale; last successful refresh ${formatRefreshTime(state.lastSuccessAt)}; ${state.error}`
+    element.className = 'source-status source-status--error'
+    return
+  }
+
+  element.textContent = state.lastSuccessAt === null
+    ? `${sourceName}: waiting for the first successful refresh.`
+    : `${sourceName}: updated ${formatRefreshTime(state.lastSuccessAt)}`
+  element.className = 'source-status'
+}
+
+function renderCombinedOrders(): void {
+  const orders = mergeRecentOrders(onlineOrdersState.data, inStoreOrdersState.data)
+  const notLoaded = []
+  if (onlineOrdersState.lastSuccessAt === null) {
+    notLoaded.push('Online Order Service')
+  }
+  if (inStoreOrdersState.lastSuccessAt === null) {
+    notLoaded.push('In-Store Order Service')
+  }
+  const emptyMessage = notLoaded.length === 0
+    ? 'No recent orders.'
+    : `No order data loaded yet from ${notLoaded.join(' and ')}.`
+  renderOrders(orders, emptyMessage)
+}
+
+async function refreshDelivery(): Promise<void> {
+  deliveryState = await refreshDataSource(deliveryState, async () => {
     const response = await fetch('/api/delivery/courier/snapshot')
     if (!response.ok) {
       throw new Error(`Delivery service returned HTTP ${response.status}.`)
     }
+    return parseCourierSnapshot(await response.json()).drivers
+  })
 
-    const snapshot = parseCourierSnapshot(await response.json())
-    renderDrivers(snapshot.drivers)
-    snapshotStatus.textContent = snapshot.drivers.length === 0
-      ? 'Snapshot loaded; no drivers reported.'
-      : `${snapshot.drivers.length} drivers loaded.`
-    snapshotStatus.className = 'snapshot-status'
-  } catch (error) {
-    const message = error instanceof Error ? error.message : 'Unknown error.'
-    snapshotStatus.textContent = `Courier snapshot unavailable: ${message}`
-    snapshotStatus.className = 'snapshot-status snapshot-status--error'
-    renderDrivers([], 'Courier data is unavailable.')
-  }
+  renderSourceStatus(deliveryStatus, 'Delivery', deliveryState)
+  const emptyMessage = deliveryState.lastSuccessAt === null
+    ? 'No driver data loaded yet.'
+    : 'No drivers in the courier snapshot.'
+  renderDrivers(deliveryState.data, emptyMessage)
 }
 
-async function loadRecentOrders(): Promise<void> {
-  try {
-    const [onlineOrders, inStoreOrders] = await Promise.all([
-      fetchRecentOrders('/api/orders/online/recent', 'Online Order Service', 'online'),
-      fetchRecentOrders('/api/orders/in-store/recent', 'In-Store Order Service', 'in-store'),
-    ])
-    const orders = mergeRecentOrders(onlineOrders, inStoreOrders)
-    renderOrders(orders)
-    ordersStatus.textContent = orders.length === 0
-      ? 'No recent orders.'
-      : `${orders.length} recent orders loaded.`
-    ordersStatus.className = 'snapshot-status'
-  } catch (error) {
-    const message = error instanceof Error ? error.message : 'Unknown error.'
-    ordersStatus.textContent = `Recent orders unavailable: ${message}`
-    ordersStatus.className = 'snapshot-status snapshot-status--error'
-    renderOrders([], 'Order data is unavailable.')
-  }
+async function refreshOnlineOrders(): Promise<void> {
+  onlineOrdersState = await refreshDataSource(
+    onlineOrdersState,
+    () => fetchRecentOrders('/api/orders/online/recent', 'Online Order Service', 'online'),
+  )
+  renderSourceStatus(onlineOrdersStatus, 'Online Order Service', onlineOrdersState)
+  renderCombinedOrders()
 }
 
-void loadCourierSnapshot()
-void loadRecentOrders()
+async function refreshInStoreOrders(): Promise<void> {
+  inStoreOrdersState = await refreshDataSource(
+    inStoreOrdersState,
+    () => fetchRecentOrders('/api/orders/in-store/recent', 'In-Store Order Service', 'in-store'),
+  )
+  renderSourceStatus(inStoreOrdersStatus, 'In-Store Order Service', inStoreOrdersState)
+  renderCombinedOrders()
+}
+
+async function refreshDashboard(): Promise<void> {
+  await Promise.all([
+    refreshDelivery(),
+    refreshOnlineOrders(),
+    refreshInStoreOrders(),
+  ])
+}
+
+const stopPolling = startPolling(refreshDashboard, 1000, (error) => {
+  console.error('Unexpected dashboard refresh failure.', error)
+})
+
+window.addEventListener('pagehide', stopPolling, { once: true })
