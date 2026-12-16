@@ -3,7 +3,7 @@
 ## 1. Vite App and Local Proxy
 
 - [x] 1.1 Scaffold `dashboard-fe` as a plain HTML/CSS/TypeScript Vite application with reproducible npm scripts and loopback-only development binding; verify dependency installation, production build, and local page startup.
-- [ ] 1.2 Configure same-origin proxy routes for the Delivery snapshot and both recent-order endpoints to host ports 8083, 8081, and 8082; verify the live courier snapshot is returned through the proxy and order routes reach their intended targets using local HTTP stubs.
+- [x] 1.2 Configure same-origin proxy routes for the Delivery snapshot and both recent-order endpoints to host ports 8083, 8081, and 8082; verify the live courier snapshot is returned through the proxy and order routes reach their intended targets using local HTTP stubs.
 
 ## 2. Online Order Service Recent-Order Endpoint
 
