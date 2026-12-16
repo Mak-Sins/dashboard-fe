@@ -78,6 +78,10 @@ table {
   box-shadow: 0 8px 26px rgb(22 57 51 / 5%);
 }
 
+.panel + .panel {
+  margin-top: 20px;
+}
+
 .panel__heading {
   display: flex;
   align-items: center;
@@ -115,20 +119,24 @@ table {
   overflow-x: auto;
 }
 
-.driver-table {
+.driver-table,
+.order-table {
   width: 100%;
   border-collapse: collapse;
   text-align: left;
 }
 
 .driver-table th,
-.driver-table td {
+.driver-table td,
+.order-table th,
+.order-table td {
   padding: 15px 24px;
   border-bottom: 1px solid #e8efed;
   white-space: nowrap;
 }
 
-.driver-table th {
+.driver-table th,
+.order-table th {
   color: #5c7075;
   background: #f8faf9;
   font-size: 0.72rem;
@@ -137,16 +145,19 @@ table {
   text-transform: uppercase;
 }
 
-.driver-table td {
+.driver-table td,
+.order-table td {
   color: var(--color-ink);
   font-size: 0.9rem;
 }
 
-.driver-table tbody tr:last-child td {
+.driver-table tbody tr:last-child td,
+.order-table tbody tr:last-child td {
   border-bottom: 0;
 }
 
-.driver-table tbody tr:hover {
+.driver-table tbody tr:hover,
+.order-table tbody tr:hover {
   background: #fafcfb;
 }
 
@@ -231,7 +242,9 @@ table {
   }
 
   .driver-table th,
-  .driver-table td {
+  .driver-table td,
+  .order-table th,
+  .order-table td {
     padding: 13px 16px;
   }
 }

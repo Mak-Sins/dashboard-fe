@@ -12,6 +12,17 @@ interface CourierSnapshot {
   drivers: DriverSnapshot[]
 }
 
+type OrderSource = 'online' | 'in-store'
+
+interface OrderSummary {
+  orderId: string
+  orderType: string
+  submittedAt: string
+  productIds: string[]
+  fulfillmentType: string | null
+  source: OrderSource
+}
+
 const app = document.querySelector<HTMLDivElement>('#app')
 
 if (!app) {
@@ -23,7 +34,7 @@ app.innerHTML = `
     <div class="page-header__inner">
       <p class="eyebrow">Food Ordering Platform</p>
       <h1>Live operations</h1>
-      <p class="page-header__description">Courier availability and current driver state.</p>
+      <p class="page-header__description">Courier availability and recent order submissions.</p>
     </div>
   </header>
   <main class="dashboard">
@@ -53,6 +64,32 @@ app.innerHTML = `
         </table>
       </div>
     </section>
+    <section class="panel" aria-labelledby="orders-heading">
+      <div class="panel__heading">
+        <div>
+          <p class="eyebrow eyebrow--dark">Orders</p>
+          <h2 id="orders-heading">Recent orders</h2>
+        </div>
+        <p id="orders-status" class="snapshot-status" role="status" aria-live="polite">
+          Loading recent orders...
+        </p>
+      </div>
+      <div class="table-scroll">
+        <table class="order-table">
+          <caption class="visually-hidden">Latest orders from the Online and In-Store Order Services</caption>
+          <thead>
+            <tr>
+              <th scope="col">Order ID</th>
+              <th scope="col">Order type</th>
+              <th scope="col">Product IDs</th>
+              <th scope="col">Fulfillment</th>
+              <th scope="col">Submitted</th>
+            </tr>
+          </thead>
+          <tbody id="order-rows"></tbody>
+        </table>
+      </div>
+    </section>
   </main>
 `
 
@@ -70,6 +107,14 @@ const snapshotStatus = requireElement(
 const driverRows = requireElement(
   app.querySelector<HTMLTableSectionElement>('#driver-rows'),
   'Dashboard driver table body was not found.',
+)
+const ordersStatus = requireElement(
+  app.querySelector<HTMLParagraphElement>('#orders-status'),
+  'Dashboard orders status element was not found.',
+)
+const orderRows = requireElement(
+  app.querySelector<HTMLTableSectionElement>('#order-rows'),
+  'Dashboard order table body was not found.',
 )
 
 const timeFormatter = new Intl.DateTimeFormat('en-GB', {
@@ -138,6 +183,86 @@ function parseCourierSnapshot(value: unknown): CourierSnapshot {
   return { drivers: value.drivers.map(parseDriver) }
 }
 
+function requireOrderString(value: unknown, field: string, serviceName: string): string {
+  if (typeof value !== 'string' || value.length === 0) {
+    throw new Error(`${serviceName} returned an invalid ${field}.`)
+  }
+  return value
+}
+
+function parseOrderSummary(
+  value: unknown,
+  index: number,
+  serviceName: string,
+  source: OrderSource,
+): OrderSummary {
+  if (!isRecord(value)) {
+    throw new Error(`${serviceName} order ${index + 1} is invalid.`)
+  }
+
+  const productIds: string[] = []
+  if (!Array.isArray(value.productIds)) {
+    throw new Error(`${serviceName} order ${index + 1} has invalid product IDs.`)
+  }
+  for (const productId of value.productIds) {
+    if (typeof productId !== 'string' || productId.length === 0) {
+      throw new Error(`${serviceName} order ${index + 1} has invalid product IDs.`)
+    }
+    productIds.push(productId)
+  }
+
+  const rawFulfillmentType = value.fulfillmentType
+  let fulfillmentType: string | null = null
+  if (rawFulfillmentType != null) {
+    fulfillmentType = requireOrderString(
+      rawFulfillmentType,
+      `fulfillmentType for order ${index + 1}`,
+      serviceName,
+    )
+  }
+
+  const submittedAt = requireOrderString(value.submittedAt, `submittedAt for order ${index + 1}`, serviceName)
+  if (Number.isNaN(Date.parse(submittedAt))) {
+    throw new Error(`${serviceName} order ${index + 1} has an invalid submittedAt.`)
+  }
+
+  return {
+    orderId: requireOrderString(value.orderId, `orderId for order ${index + 1}`, serviceName),
+    orderType: requireOrderString(value.orderType, `orderType for order ${index + 1}`, serviceName),
+    submittedAt,
+    productIds,
+    fulfillmentType,
+    source,
+  }
+}
+
+function parseRecentOrders(value: unknown, serviceName: string, source: OrderSource): OrderSummary[] {
+  if (!Array.isArray(value)) {
+    throw new Error(`${serviceName} returned an invalid recent-orders response.`)
+  }
+  return value.map((order, index) => parseOrderSummary(order, index, serviceName, source))
+}
+
+function compareOrders(a: OrderSummary, b: OrderSummary): number {
+  const submittedAtOrder = Date.parse(b.submittedAt) - Date.parse(a.submittedAt)
+  if (submittedAtOrder !== 0) {
+    return submittedAtOrder
+  }
+  if (a.orderId !== b.orderId) {
+    return a.orderId < b.orderId ? -1 : 1
+  }
+  if (a.source === b.source) {
+    return 0
+  }
+  return a.source === 'online' ? -1 : 1
+}
+
+function mergeRecentOrders(onlineOrders: OrderSummary[], inStoreOrders: OrderSummary[]): OrderSummary[] {
+  return [...onlineOrders, ...inStoreOrders]
+    .sort(compareOrders)
+    .slice(0, 30)
+}
+
 function formatTime(timestamp: string): string {
   return timeFormatter.format(new Date(timestamp))
 }
@@ -196,6 +321,44 @@ function renderDrivers(drivers: DriverSnapshot[], emptyMessage = 'No drivers in 
   }
 }
 
+function renderOrders(orders: OrderSummary[], emptyMessage = 'No recent orders.'): void {
+  orderRows.replaceChildren()
+
+  if (orders.length === 0) {
+    const row = document.createElement('tr')
+    const cell = createTextCell(emptyMessage)
+    cell.colSpan = 5
+    cell.className = 'table-message'
+    row.append(cell)
+    orderRows.append(row)
+    return
+  }
+
+  for (const order of orders) {
+    const row = document.createElement('tr')
+    row.append(
+      createTextCell(order.orderId),
+      createTextCell(order.orderType),
+      createTextCell(order.productIds.length > 0 ? order.productIds.join(', ') : 'No products'),
+      createTextCell(order.fulfillmentType ?? 'Not specified'),
+      createTimeCell(order.submittedAt),
+    )
+    orderRows.append(row)
+  }
+}
+
+async function fetchRecentOrders(
+  endpoint: string,
+  serviceName: string,
+  source: OrderSource,
+): Promise<OrderSummary[]> {
+  const response = await fetch(endpoint)
+  if (!response.ok) {
+    throw new Error(`${serviceName} returned HTTP ${response.status}.`)
+  }
+  return parseRecentOrders(await response.json(), serviceName, source)
+}
+
 async function loadCourierSnapshot(): Promise<void> {
   try {
     const response = await fetch('/api/delivery/courier/snapshot')
@@ -217,4 +380,25 @@ async function loadCourierSnapshot(): Promise<void> {
   }
 }
 
+async function loadRecentOrders(): Promise<void> {
+  try {
+    const [onlineOrders, inStoreOrders] = await Promise.all([
+      fetchRecentOrders('/api/orders/online/recent', 'Online Order Service', 'online'),
+      fetchRecentOrders('/api/orders/in-store/recent', 'In-Store Order Service', 'in-store'),
+    ])
+    const orders = mergeRecentOrders(onlineOrders, inStoreOrders)
+    renderOrders(orders)
+    ordersStatus.textContent = orders.length === 0
+      ? 'No recent orders.'
+      : `${orders.length} recent orders loaded.`
+    ordersStatus.className = 'snapshot-status'
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Unknown error.'
+    ordersStatus.textContent = `Recent orders unavailable: ${message}`
+    ordersStatus.className = 'snapshot-status snapshot-status--error'
+    renderOrders([], 'Order data is unavailable.')
+  }
+}
+
 void loadCourierSnapshot()
+void loadRecentOrders()
