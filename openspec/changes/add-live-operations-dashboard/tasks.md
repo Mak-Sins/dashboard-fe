@@ -15,7 +15,7 @@
 
 ## 4. Dashboard Views and Refresh
 
-- [ ] 4.1 Build the driver table from the proxied courier snapshot with ID, city, state-change time, next-transition time, readable empty transition values, and text-plus-color state labels; verify each state and timestamp renders correctly.
+- [x] 4.1 Build the driver table from the proxied courier snapshot with ID, city, state-change time, next-transition time, readable empty transition values, and text-plus-color state labels; verify each state and timestamp renders correctly.
 - [ ] 4.2 Build the order table by merging both bounded service responses, sorting by submission time with a deterministic tie-break, and displaying the latest 30 with IDs, order types, product IDs, optional fulfillment types, and submission times; verify mixed-source ordering, ties, empty results, and the 30-row cap.
 - [ ] 4.3 Implement one-second polling without overlapping requests, per-source last-success/error indicators, and stale-data behavior; add focused frontend tests for polling, independent service failures/stale data, and time formatting; add a root `README.md` with local setup/startup instructions; verify frontend tests and the Vite production build pass.
 
