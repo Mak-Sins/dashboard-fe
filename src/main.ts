@@ -7,29 +7,13 @@ import {
   startPolling,
   type DataSourceState,
 } from './dashboardLogic.ts'
-
-interface DriverSnapshot {
-  driverId: string
-  city: string
-  state: 'RED' | 'GREEN' | 'YELLOW'
-  stateChangedAt: string
-  nextTransitionAt: string | null
-}
-
-interface CourierSnapshot {
-  drivers: DriverSnapshot[]
-}
-
-type OrderSource = 'online' | 'in-store'
-
-interface OrderSummary {
-  orderId: string
-  orderType: string
-  submittedAt: string
-  productIds: string[]
-  fulfillmentType: string | null
-  source: OrderSource
-}
+import {
+  parseCourierSnapshot,
+  parseRecentOrders,
+  type DriverSnapshot,
+  type OrderSource,
+  type OrderSummary,
+} from './dashboardApi.ts'
 
 const app = document.querySelector<HTMLDivElement>('#app')
 
@@ -142,119 +126,6 @@ const stateClassNames: Record<DriverSnapshot['state'], string> = {
   RED: 'state-badge--red',
   GREEN: 'state-badge--green',
   YELLOW: 'state-badge--yellow',
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function requireString(value: unknown, field: string): string {
-  if (typeof value !== 'string' || value.length === 0) {
-    throw new Error(`Courier snapshot contains an invalid ${field}.`)
-  }
-  return value
-}
-
-function requireTimestamp(value: unknown, field: string): string {
-  const timestamp = requireString(value, field)
-  if (Number.isNaN(Date.parse(timestamp))) {
-    throw new Error(`Courier snapshot contains an invalid ${field}.`)
-  }
-  return timestamp
-}
-
-function parseDriver(value: unknown, index: number): DriverSnapshot {
-  if (!isRecord(value)) {
-    throw new Error(`Courier snapshot driver ${index + 1} is invalid.`)
-  }
-
-  const state = value.state
-  if (state !== 'RED' && state !== 'GREEN' && state !== 'YELLOW') {
-    throw new Error(`Courier snapshot driver ${index + 1} has an unsupported state.`)
-  }
-
-  const nextTransitionAt = value.nextTransitionAt
-  if (nextTransitionAt !== null && nextTransitionAt !== undefined && typeof nextTransitionAt !== 'string') {
-    throw new Error(`Courier snapshot driver ${index + 1} has an invalid nextTransitionAt.`)
-  }
-
-  return {
-    driverId: requireString(value.driverId, `driverId for driver ${index + 1}`),
-    city: requireString(value.city, `city for driver ${index + 1}`),
-    state,
-    stateChangedAt: requireTimestamp(value.stateChangedAt, `stateChangedAt for driver ${index + 1}`),
-    nextTransitionAt: nextTransitionAt == null
-      ? null
-      : requireTimestamp(nextTransitionAt, `nextTransitionAt for driver ${index + 1}`),
-  }
-}
-
-function parseCourierSnapshot(value: unknown): CourierSnapshot {
-  if (!isRecord(value) || !Array.isArray(value.drivers)) {
-    throw new Error('Courier snapshot has an invalid response shape.')
-  }
-
-  return { drivers: value.drivers.map(parseDriver) }
-}
-
-function requireOrderString(value: unknown, field: string, serviceName: string): string {
-  if (typeof value !== 'string' || value.length === 0) {
-    throw new Error(`${serviceName} returned an invalid ${field}.`)
-  }
-  return value
-}
-
-function parseOrderSummary(
-  value: unknown,
-  index: number,
-  serviceName: string,
-  source: OrderSource,
-): OrderSummary {
-  if (!isRecord(value)) {
-    throw new Error(`${serviceName} order ${index + 1} is invalid.`)
-  }
-
-  const productIds: string[] = []
-  if (!Array.isArray(value.productIds)) {
-    throw new Error(`${serviceName} order ${index + 1} has invalid product IDs.`)
-  }
-  for (const productId of value.productIds) {
-    if (typeof productId !== 'string' || productId.length === 0) {
-      throw new Error(`${serviceName} order ${index + 1} has invalid product IDs.`)
-    }
-    productIds.push(productId)
-  }
-
-  const rawFulfillmentType = value.fulfillmentType
-  let fulfillmentType: string | null = null
-  if (rawFulfillmentType != null) {
-    fulfillmentType = requireOrderString(
-      rawFulfillmentType,
-      `fulfillmentType for order ${index + 1}`,
-      serviceName,
-    )
-  }
-
-  const submittedAt = requireOrderString(value.submittedAt, `submittedAt for order ${index + 1}`, serviceName)
-  if (Number.isNaN(Date.parse(submittedAt))) {
-    throw new Error(`${serviceName} order ${index + 1} has an invalid submittedAt.`)
-  }
-
-  return {
-    orderId: requireOrderString(value.orderId, `orderId for order ${index + 1}`, serviceName),
-    orderType: requireOrderString(value.orderType, `orderType for order ${index + 1}`, serviceName),
-    submittedAt,
-    productIds,
-    fulfillmentType,
-    source,
-  }
-}
-
-function parseRecentOrders(value: unknown, serviceName: string, source: OrderSource): OrderSummary[] {
-  if (!Array.isArray(value)) {
-    throw new Error(`${serviceName} returned an invalid recent-orders response.`)
-  }
-  return value.map((order, index) => parseOrderSummary(order, index, serviceName, source))
 }
 
 function compareOrders(a: OrderSummary, b: OrderSummary): number {

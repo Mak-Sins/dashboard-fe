@@ -10,6 +10,11 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: () => '/internal/v1/courier/snapshot',
       },
+      '/api/delivery/dashboard/deliveries': {
+        target: 'http://127.0.0.1:8083',
+        changeOrigin: true,
+        rewrite: () => '/internal/v1/dashboard/deliveries',
+      },
       '/api/orders/online/recent': {
         target: 'http://127.0.0.1:8081',
         changeOrigin: true,

@@ -2,7 +2,7 @@
 
 ## 1. Service data integration
 
-- [ ] 1.1 Add the Vite proxy and response parsing for Delivery activity, including optional `city` in both order summaries; verify each response shape and the proxy targets with focused tests or local HTTP stubs.
+- [x] 1.1 Add the Vite proxy and response parsing for Delivery activity, including optional `city` in both order summaries; verify each response shape and the proxy targets with focused tests or local HTTP stubs.
 
 ## 2. Dashboard lifecycle views
 
