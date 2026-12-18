@@ -11,6 +11,7 @@ import {
   type DataSourceState,
 } from './dashboardLogic.ts'
 import {
+  parseDeliveryActivity,
   parseCourierSnapshot,
   parseRecentOrders,
   type OrderSource,
@@ -40,8 +41,8 @@ app.innerHTML = `
           <p class="eyebrow eyebrow--dark">Delivery</p>
           <h2 id="drivers-heading">Courier status</h2>
         </div>
-        <p id="delivery-status" class="source-status" aria-live="off">
-          Delivery: waiting for the first successful refresh.
+        <p id="courier-snapshot-status" class="source-status" aria-live="off">
+          Courier snapshot: waiting for the first successful refresh.
         </p>
       </div>
       <div class="table-scroll">
@@ -67,7 +68,10 @@ app.innerHTML = `
           <p class="eyebrow eyebrow--dark">Orders</p>
           <h2 id="orders-heading">Recent orders</h2>
         </div>
-        <div class="source-status-list" aria-label="Recent-order source freshness">
+        <div class="source-status-list" aria-label="Order and Delivery activity source freshness">
+          <p id="delivery-activity-status" class="source-status" aria-live="off">
+            Delivery activity: waiting for the first successful refresh.
+          </p>
           <p id="online-orders-status" class="source-status" aria-live="off">
             Online Order Service: waiting for the first successful refresh.
           </p>
@@ -108,9 +112,13 @@ function requireElement<T extends Element>(element: T | null, message: string): 
   return element
 }
 
-const deliveryStatus = requireElement(
-  app.querySelector<HTMLParagraphElement>('#delivery-status'),
-  'Dashboard Delivery status element was not found.',
+const courierSnapshotStatus = requireElement(
+  app.querySelector<HTMLParagraphElement>('#courier-snapshot-status'),
+  'Dashboard courier snapshot status element was not found.',
+)
+const deliveryActivityStatus = requireElement(
+  app.querySelector<HTMLParagraphElement>('#delivery-activity-status'),
+  'Dashboard Delivery activity status element was not found.',
 )
 const driverRows = requireElement(
   app.querySelector<HTMLTableSectionElement>('#driver-rows'),
@@ -138,12 +146,12 @@ const finishedOrdersButton = requireElement(
 )
 
 let deliveryState = createDataSourceState<DriverRow[]>([])
-let onlineOrdersState = createDataSourceState<OrderSummary[]>([])
-let inStoreOrdersState = createDataSourceState<OrderSummary[]>([])
-let deliveryActivity: DeliveryActivity = {
+let deliveryActivityState = createDataSourceState<DeliveryActivity>({
   activeDeliveries: [],
   recentCompletedDeliveries: [],
-}
+})
+let onlineOrdersState = createDataSourceState<OrderSummary[]>([])
+let inStoreOrdersState = createDataSourceState<OrderSummary[]>([])
 let selectedOrderView: 'active' | 'finished' = 'active'
 
 const stateClassNames: Record<DriverRow['state'], string> = {
@@ -272,8 +280,8 @@ function renderSourceStatus<T>(
 
 function renderCombinedOrders(): void {
   const orders = selectedOrderView === 'active'
-    ? buildActiveOrders(deliveryActivity, onlineOrdersState.data, inStoreOrdersState.data)
-    : buildFinishedOtherOrders(deliveryActivity, onlineOrdersState.data, inStoreOrdersState.data)
+    ? buildActiveOrders(deliveryActivityState.data, onlineOrdersState.data, inStoreOrdersState.data)
+    : buildFinishedOtherOrders(deliveryActivityState.data, onlineOrdersState.data, inStoreOrdersState.data)
   const emptyMessage = selectedOrderView === 'active'
     ? 'No active deliveries.'
     : 'No completed deliveries or pickups.'
@@ -304,11 +312,24 @@ async function refreshDelivery(): Promise<void> {
     return mapDriversToActiveOrders(snapshot.drivers, snapshot.activeAssignments)
   })
 
-  renderSourceStatus(deliveryStatus, 'Delivery', deliveryState)
+  renderSourceStatus(courierSnapshotStatus, 'Courier snapshot', deliveryState)
   const emptyMessage = deliveryState.lastSuccessAt === null
     ? 'No driver data loaded yet.'
     : 'No drivers in the courier snapshot.'
   renderDrivers(deliveryState.data, emptyMessage)
+}
+
+async function refreshDeliveryActivity(): Promise<void> {
+  deliveryActivityState = await refreshDataSource(deliveryActivityState, async () => {
+    const response = await fetch('/api/delivery/dashboard/deliveries')
+    if (!response.ok) {
+      throw new Error(`Delivery activity service returned HTTP ${response.status}.`)
+    }
+    return parseDeliveryActivity(await response.json())
+  })
+
+  renderSourceStatus(deliveryActivityStatus, 'Delivery activity', deliveryActivityState)
+  renderCombinedOrders()
 }
 
 async function refreshOnlineOrders(): Promise<void> {
@@ -332,6 +353,7 @@ async function refreshInStoreOrders(): Promise<void> {
 async function refreshDashboard(): Promise<void> {
   await Promise.all([
     refreshDelivery(),
+    refreshDeliveryActivity(),
     refreshOnlineOrders(),
     refreshInStoreOrders(),
   ])

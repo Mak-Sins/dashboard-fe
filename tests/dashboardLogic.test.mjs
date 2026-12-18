@@ -243,6 +243,50 @@ test('refreshes independent sources and retains stale data after a failure', asy
   })
 })
 
+test('Delivery activity failures retain its last success while other sources refresh', async () => {
+  const previousActivity = {
+    activeDeliveries: [{
+      orderId: 'previous-delivery',
+      city: 'Beograd',
+      status: 'ASSIGNED',
+    }],
+    recentCompletedDeliveries: [],
+  }
+  const [deliveryActivity, courierSnapshot, onlineOrders, inStoreOrders] = await Promise.all([
+    refreshDataSource(
+      { data: previousActivity, lastSuccessAt: 1000, error: null },
+      async () => {
+        throw new Error('Delivery activity unavailable')
+      },
+      () => 2000,
+    ),
+    refreshDataSource(createDataSourceState([]), async () => ['fresh courier'], () => 2000),
+    refreshDataSource(createDataSourceState([]), async () => ['fresh online'], () => 2000),
+    refreshDataSource(createDataSourceState([]), async () => ['fresh in-store'], () => 2000),
+  ])
+
+  assert.deepEqual(deliveryActivity, {
+    data: previousActivity,
+    lastSuccessAt: 1000,
+    error: 'Delivery activity unavailable',
+  })
+  assert.deepEqual(courierSnapshot, {
+    data: ['fresh courier'],
+    lastSuccessAt: 2000,
+    error: null,
+  })
+  assert.deepEqual(onlineOrders, {
+    data: ['fresh online'],
+    lastSuccessAt: 2000,
+    error: null,
+  })
+  assert.deepEqual(inStoreOrders, {
+    data: ['fresh in-store'],
+    lastSuccessAt: 2000,
+    error: null,
+  })
+})
+
 test('schedules the next poll only after the current refresh settles', async () => {
   const intervalMs = 30
   const pendingResolves = []
