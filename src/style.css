@@ -121,6 +121,34 @@ table {
   color: #a52e32;
 }
 
+.order-tabs {
+  display: flex;
+  gap: 8px;
+  padding: 16px 24px;
+}
+
+.order-tab {
+  padding: 8px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  color: var(--color-muted);
+  background: #fff;
+  cursor: pointer;
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+.order-tab[aria-pressed="true"] {
+  border-color: var(--color-accent);
+  color: #fff;
+  background: var(--color-accent);
+}
+
+.order-tab:focus-visible {
+  outline: 3px solid #85b9a7;
+  outline-offset: 2px;
+}
+
 .table-scroll {
   overflow-x: auto;
 }
@@ -250,6 +278,10 @@ table {
 
   .source-status {
     text-align: left;
+  }
+
+  .order-tabs {
+    padding: 14px 16px;
   }
 
   .driver-table th,

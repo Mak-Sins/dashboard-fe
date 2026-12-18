@@ -1,6 +1,8 @@
 import './style.css'
 import {
   createDataSourceState,
+  buildActiveOrders,
+  buildFinishedOtherOrders,
   formatLocalTime,
   formatRefreshTime,
   mapDriversToActiveOrders,
@@ -13,8 +15,9 @@ import {
   parseRecentOrders,
   type OrderSource,
   type OrderSummary,
+  type DeliveryActivity,
 } from './dashboardApi.ts'
-import type { DriverRow } from './dashboardLogic.ts'
+import type { DriverRow, LifecycleOrderRow } from './dashboardLogic.ts'
 
 const app = document.querySelector<HTMLDivElement>('#app')
 
@@ -73,16 +76,22 @@ app.innerHTML = `
           </p>
         </div>
       </div>
+      <div class="order-tabs" role="group" aria-label="Recent order views">
+        <button id="active-orders-button" class="order-tab" type="button" aria-pressed="true">Active</button>
+        <button id="finished-orders-button" class="order-tab" type="button" aria-pressed="false">Finished/Other</button>
+      </div>
       <div class="table-scroll">
         <table class="order-table">
-          <caption class="visually-hidden">Latest orders from the Online and In-Store Order Services</caption>
+          <caption class="visually-hidden">Orders in the selected lifecycle view</caption>
           <thead>
             <tr>
               <th scope="col">Order ID</th>
+              <th scope="col">City</th>
+              <th scope="col">Status</th>
               <th scope="col">Order type</th>
               <th scope="col">Product IDs</th>
               <th scope="col">Fulfillment</th>
-              <th scope="col">Submitted</th>
+              <th scope="col">Activity time</th>
             </tr>
           </thead>
           <tbody id="order-rows"></tbody>
@@ -119,35 +128,28 @@ const orderRows = requireElement(
   app.querySelector<HTMLTableSectionElement>('#order-rows'),
   'Dashboard order table body was not found.',
 )
+const activeOrdersButton = requireElement(
+  app.querySelector<HTMLButtonElement>('#active-orders-button'),
+  'Dashboard Active orders button was not found.',
+)
+const finishedOrdersButton = requireElement(
+  app.querySelector<HTMLButtonElement>('#finished-orders-button'),
+  'Dashboard Finished/Other orders button was not found.',
+)
 
 let deliveryState = createDataSourceState<DriverRow[]>([])
 let onlineOrdersState = createDataSourceState<OrderSummary[]>([])
 let inStoreOrdersState = createDataSourceState<OrderSummary[]>([])
+let deliveryActivity: DeliveryActivity = {
+  activeDeliveries: [],
+  recentCompletedDeliveries: [],
+}
+let selectedOrderView: 'active' | 'finished' = 'active'
 
 const stateClassNames: Record<DriverRow['state'], string> = {
   RED: 'state-badge--red',
   GREEN: 'state-badge--green',
   YELLOW: 'state-badge--yellow',
-}
-
-function compareOrders(a: OrderSummary, b: OrderSummary): number {
-  const submittedAtOrder = Date.parse(b.submittedAt) - Date.parse(a.submittedAt)
-  if (submittedAtOrder !== 0) {
-    return submittedAtOrder
-  }
-  if (a.orderId !== b.orderId) {
-    return a.orderId < b.orderId ? -1 : 1
-  }
-  if (a.source === b.source) {
-    return 0
-  }
-  return a.source === 'online' ? -1 : 1
-}
-
-function mergeRecentOrders(onlineOrders: OrderSummary[], inStoreOrders: OrderSummary[]): OrderSummary[] {
-  return [...onlineOrders, ...inStoreOrders]
-    .sort(compareOrders)
-    .slice(0, 30)
 }
 
 function createTextCell(value: string): HTMLTableCellElement {
@@ -205,13 +207,13 @@ function renderDrivers(drivers: DriverRow[], emptyMessage: string): void {
   }
 }
 
-function renderOrders(orders: OrderSummary[], emptyMessage: string): void {
+function renderOrders(orders: LifecycleOrderRow[], emptyMessage: string): void {
   orderRows.replaceChildren()
 
   if (orders.length === 0) {
     const row = document.createElement('tr')
     const cell = createTextCell(emptyMessage)
-    cell.colSpan = 5
+    cell.colSpan = 7
     cell.className = 'table-message'
     row.append(cell)
     orderRows.append(row)
@@ -222,10 +224,16 @@ function renderOrders(orders: OrderSummary[], emptyMessage: string): void {
     const row = document.createElement('tr')
     row.append(
       createTextCell(order.orderId),
-      createTextCell(order.orderType),
-      createTextCell(order.productIds.length > 0 ? order.productIds.join(', ') : 'No products'),
-      createTextCell(order.fulfillmentType ?? 'Not specified'),
-      createTimeCell(order.submittedAt),
+      createTextCell(order.city ?? 'Unavailable'),
+      createTextCell(order.status),
+      createTextCell(order.orderType ?? 'Unavailable'),
+      createTextCell(order.productIds === null
+        ? 'Unavailable'
+        : order.productIds.length > 0
+          ? order.productIds.join(', ')
+          : 'No products'),
+      createTextCell(order.fulfillmentType ?? 'Unavailable'),
+      createTimeCell(order.activityAt),
     )
     orderRows.append(row)
   }
@@ -263,19 +271,28 @@ function renderSourceStatus<T>(
 }
 
 function renderCombinedOrders(): void {
-  const orders = mergeRecentOrders(onlineOrdersState.data, inStoreOrdersState.data)
-  const notLoaded = []
-  if (onlineOrdersState.lastSuccessAt === null) {
-    notLoaded.push('Online Order Service')
-  }
-  if (inStoreOrdersState.lastSuccessAt === null) {
-    notLoaded.push('In-Store Order Service')
-  }
-  const emptyMessage = notLoaded.length === 0
-    ? 'No recent orders.'
-    : `No order data loaded yet from ${notLoaded.join(' and ')}.`
+  const orders = selectedOrderView === 'active'
+    ? buildActiveOrders(deliveryActivity, onlineOrdersState.data, inStoreOrdersState.data)
+    : buildFinishedOtherOrders(deliveryActivity, onlineOrdersState.data, inStoreOrdersState.data)
+  const emptyMessage = selectedOrderView === 'active'
+    ? 'No active deliveries.'
+    : 'No completed deliveries or pickups.'
   renderOrders(orders, emptyMessage)
 }
+
+activeOrdersButton.addEventListener('click', () => {
+  selectedOrderView = 'active'
+  activeOrdersButton.setAttribute('aria-pressed', 'true')
+  finishedOrdersButton.setAttribute('aria-pressed', 'false')
+  renderCombinedOrders()
+})
+
+finishedOrdersButton.addEventListener('click', () => {
+  selectedOrderView = 'finished'
+  activeOrdersButton.setAttribute('aria-pressed', 'false')
+  finishedOrdersButton.setAttribute('aria-pressed', 'true')
+  renderCombinedOrders()
+})
 
 async function refreshDelivery(): Promise<void> {
   deliveryState = await refreshDataSource(deliveryState, async () => {

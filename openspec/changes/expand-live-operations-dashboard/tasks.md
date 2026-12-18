@@ -7,7 +7,7 @@
 ## 2. Dashboard lifecycle views
 
 - [x] 2.1 Map courier snapshot `activeAssignments` to driver rows and show each assigned `orderId` or a clear no-active-order value; verify matching and unassigned drivers with focused tests.
-- [ ] 2.2 Build Active from all pending/assigned deliveries and Finished/Other from completed deliveries plus in-store pickups; deduplicate by `orderId`, enrich matching rows, display city only from order/delivery data, sort deterministically, and cap Finished/Other at 30; verify missing summaries, duplicate IDs, ties, city fallback, and the 30-row limit with focused tests.
+- [x] 2.2 Build Active from all pending/assigned deliveries and Finished/Other from completed deliveries plus in-store pickups; deduplicate by `orderId`, enrich matching rows, display city only from order/delivery data, sort deterministically, and cap Finished/Other at 30; verify missing summaries, duplicate IDs, ties, city fallback, and the 30-row limit with focused tests.
 - [ ] 2.3 Track Delivery activity freshness independently and retain its last successful data on failure while other sources continue refreshing; verify independent errors and stale-data behavior with dashboard tests.
 
 ## 3. Documentation and integrated verification

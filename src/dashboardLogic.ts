@@ -1,4 +1,11 @@
-import type { ActiveAssignmentSnapshot, DriverSnapshot } from './dashboardApi.ts'
+import type {
+  ActiveAssignmentSnapshot,
+  ActiveDeliverySummary,
+  CompletedDeliverySummary,
+  DeliveryActivity,
+  DriverSnapshot,
+  OrderSummary,
+} from './dashboardApi.ts'
 
 export interface DataSourceState<T> {
   data: T
@@ -8,6 +15,16 @@ export interface DataSourceState<T> {
 
 export interface DriverRow extends DriverSnapshot {
   activeOrderId: string | null
+}
+
+export interface LifecycleOrderRow {
+  orderId: string
+  city: string | null
+  status: 'PENDING' | 'ASSIGNED' | 'COMPLETED' | 'PICKUP'
+  orderType: string | null
+  productIds: string[] | null
+  fulfillmentType: string | null
+  activityAt: string
 }
 
 export function mapDriversToActiveOrders(
@@ -23,6 +40,107 @@ export function mapDriversToActiveOrders(
     ...driver,
     activeOrderId: orderIdsByDriver.get(driver.driverId) ?? null,
   }))
+}
+
+function indexOrderSummaries(orders: OrderSummary[]): Map<string, OrderSummary> {
+  const summariesByOrderId = new Map<string, OrderSummary>()
+  for (const order of orders) {
+    const existing = summariesByOrderId.get(order.orderId)
+    if (!existing || (order.source === 'in-store' && existing.source !== 'in-store')) {
+      summariesByOrderId.set(order.orderId, order)
+    }
+  }
+  return summariesByOrderId
+}
+
+function enrichDeliveryRow(
+  delivery: ActiveDeliverySummary | CompletedDeliverySummary,
+  summary: OrderSummary | undefined,
+): LifecycleOrderRow {
+  return {
+    orderId: delivery.orderId,
+    city: delivery.city ?? summary?.city ?? null,
+    status: delivery.status,
+    orderType: summary?.orderType ?? null,
+    productIds: summary?.productIds ?? null,
+    fulfillmentType: summary?.fulfillmentType ?? null,
+    activityAt: delivery.status === 'COMPLETED' ? delivery.completedAt : delivery.requestedAt,
+  }
+}
+
+function pickupRow(summary: OrderSummary): LifecycleOrderRow {
+  return {
+    orderId: summary.orderId,
+    city: summary.city,
+    status: 'PICKUP',
+    orderType: summary.orderType,
+    productIds: summary.productIds,
+    fulfillmentType: summary.fulfillmentType,
+    activityAt: summary.submittedAt,
+  }
+}
+
+export function buildActiveOrders(
+  activity: DeliveryActivity,
+  onlineOrders: OrderSummary[],
+  inStoreOrders: OrderSummary[],
+): LifecycleOrderRow[] {
+  const summariesByOrderId = indexOrderSummaries([...onlineOrders, ...inStoreOrders])
+  const rowsByOrderId = new Map<string, LifecycleOrderRow>()
+  for (const delivery of activity.activeDeliveries) {
+    if (!rowsByOrderId.has(delivery.orderId)) {
+      rowsByOrderId.set(
+        delivery.orderId,
+        enrichDeliveryRow(delivery, summariesByOrderId.get(delivery.orderId)),
+      )
+    }
+  }
+  return [...rowsByOrderId.values()]
+}
+
+export function buildFinishedOtherOrders(
+  activity: DeliveryActivity,
+  onlineOrders: OrderSummary[],
+  inStoreOrders: OrderSummary[],
+): LifecycleOrderRow[] {
+  const summariesByOrderId = indexOrderSummaries([...onlineOrders, ...inStoreOrders])
+  const rowsByOrderId = new Map<string, LifecycleOrderRow>()
+
+  for (const delivery of activity.recentCompletedDeliveries) {
+    const existing = rowsByOrderId.get(delivery.orderId)
+    if (!existing || Date.parse(delivery.completedAt) > Date.parse(existing.activityAt)) {
+      rowsByOrderId.set(
+        delivery.orderId,
+        enrichDeliveryRow(delivery, summariesByOrderId.get(delivery.orderId)),
+      )
+    }
+  }
+
+  for (const order of inStoreOrders) {
+    if (order.fulfillmentType !== 'PICKUP') {
+      continue
+    }
+
+    const existing = rowsByOrderId.get(order.orderId)
+    if (!existing) {
+      rowsByOrderId.set(order.orderId, pickupRow(order))
+    } else if (existing.status === 'PICKUP' && Date.parse(order.submittedAt) > Date.parse(existing.activityAt)) {
+      rowsByOrderId.set(order.orderId, pickupRow(order))
+    }
+  }
+
+  return [...rowsByOrderId.values()]
+    .sort((a, b) => {
+      const activityOrder = Date.parse(b.activityAt) - Date.parse(a.activityAt)
+      if (activityOrder !== 0) {
+        return activityOrder
+      }
+      if (a.orderId === b.orderId) {
+        return 0
+      }
+      return a.orderId < b.orderId ? -1 : 1
+    })
+    .slice(0, 30)
 }
 
 export function createDataSourceState<T>(data: T): DataSourceState<T> {
