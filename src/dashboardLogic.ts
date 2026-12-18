@@ -1,7 +1,28 @@
+import type { ActiveAssignmentSnapshot, DriverSnapshot } from './dashboardApi.ts'
+
 export interface DataSourceState<T> {
   data: T
   lastSuccessAt: number | null
   error: string | null
+}
+
+export interface DriverRow extends DriverSnapshot {
+  activeOrderId: string | null
+}
+
+export function mapDriversToActiveOrders(
+  drivers: DriverSnapshot[],
+  activeAssignments: ActiveAssignmentSnapshot[],
+): DriverRow[] {
+  const orderIdsByDriver = new Map<string, string>()
+  for (const assignment of activeAssignments) {
+    orderIdsByDriver.set(assignment.driverId, assignment.orderId)
+  }
+
+  return drivers.map((driver) => ({
+    ...driver,
+    activeOrderId: orderIdsByDriver.get(driver.driverId) ?? null,
+  }))
 }
 
 export function createDataSourceState<T>(data: T): DataSourceState<T> {

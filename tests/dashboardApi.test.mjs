@@ -3,6 +3,7 @@ import test from 'node:test'
 
 import {
   parseDeliveryActivity,
+  parseCourierSnapshot,
   parseRecentOrders,
 } from '../src/dashboardApi.ts'
 import viteConfig from '../vite.config.ts'
@@ -186,4 +187,27 @@ test('proxies the Delivery activity and existing APIs to their service routes', 
     assert.equal(proxies[path].target, target, `unexpected target for ${path}`)
     assert.equal(proxies[path].rewrite(path), rewrite, `unexpected rewrite for ${path}`)
   }
+})
+
+test('parses courier active assignments from the snapshot response', () => {
+  const snapshot = parseCourierSnapshot({
+    drivers: [],
+    activeAssignments: [{
+      assignmentId: 'assignment-1',
+      orderId: 'order-1',
+      driverId: 'driver-1',
+      completionDueAt: '2026-01-02T03:04:05Z',
+    }],
+  })
+
+  assert.deepEqual(snapshot, {
+    drivers: [],
+    activeAssignments: [{
+      assignmentId: 'assignment-1',
+      orderId: 'order-1',
+      driverId: 'driver-1',
+      completionDueAt: '2026-01-02T03:04:05Z',
+    }],
+  })
+  assert.throws(() => parseCourierSnapshot({ drivers: [] }), /invalid response shape/i)
 })

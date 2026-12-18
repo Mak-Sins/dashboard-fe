@@ -5,11 +5,44 @@ import {
   createDataSourceState,
   formatLocalTime,
   formatRefreshTime,
+  mapDriversToActiveOrders,
   refreshDataSource,
   startPolling,
 } from '../src/dashboardLogic.ts'
 
 const delay = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds))
+
+test('maps courier active assignments to matching drivers and marks unassigned drivers', () => {
+  const drivers = [
+    {
+      driverId: 'driver-01',
+      city: 'Beograd',
+      state: 'YELLOW',
+      stateChangedAt: '2026-01-02T03:04:05Z',
+      nextTransitionAt: null,
+    },
+    {
+      driverId: 'driver-02',
+      city: 'Novi Sad',
+      state: 'GREEN',
+      stateChangedAt: '2026-01-02T03:04:05Z',
+      nextTransitionAt: null,
+    },
+  ]
+  const activeAssignments = [
+    {
+      assignmentId: 'assignment-02',
+      orderId: 'order-02',
+      driverId: 'driver-02',
+      completionDueAt: '2026-01-02T03:05:05Z',
+    },
+  ]
+
+  assert.deepEqual(mapDriversToActiveOrders(drivers, activeAssignments), [
+    { ...drivers[0], activeOrderId: null },
+    { ...drivers[1], activeOrderId: 'order-02' },
+  ])
+})
 
 test('refreshes independent sources and retains stale data after a failure', async () => {
   const [online, inStore] = await Promise.all([

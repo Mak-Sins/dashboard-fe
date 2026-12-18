@@ -3,6 +3,7 @@ import {
   createDataSourceState,
   formatLocalTime,
   formatRefreshTime,
+  mapDriversToActiveOrders,
   refreshDataSource,
   startPolling,
   type DataSourceState,
@@ -10,10 +11,10 @@ import {
 import {
   parseCourierSnapshot,
   parseRecentOrders,
-  type DriverSnapshot,
   type OrderSource,
   type OrderSummary,
 } from './dashboardApi.ts'
+import type { DriverRow } from './dashboardLogic.ts'
 
 const app = document.querySelector<HTMLDivElement>('#app')
 
@@ -46,6 +47,7 @@ app.innerHTML = `
           <thead>
             <tr>
               <th scope="col">Driver</th>
+              <th scope="col">Active order</th>
               <th scope="col">City</th>
               <th scope="col">State</th>
               <th scope="col">State changed</th>
@@ -118,11 +120,11 @@ const orderRows = requireElement(
   'Dashboard order table body was not found.',
 )
 
-let deliveryState = createDataSourceState<DriverSnapshot[]>([])
+let deliveryState = createDataSourceState<DriverRow[]>([])
 let onlineOrdersState = createDataSourceState<OrderSummary[]>([])
 let inStoreOrdersState = createDataSourceState<OrderSummary[]>([])
 
-const stateClassNames: Record<DriverSnapshot['state'], string> = {
+const stateClassNames: Record<DriverRow['state'], string> = {
   RED: 'state-badge--red',
   GREEN: 'state-badge--green',
   YELLOW: 'state-badge--yellow',
@@ -163,13 +165,13 @@ function createTimeCell(timestamp: string): HTMLTableCellElement {
   return cell
 }
 
-function renderDrivers(drivers: DriverSnapshot[], emptyMessage: string): void {
+function renderDrivers(drivers: DriverRow[], emptyMessage: string): void {
   driverRows.replaceChildren()
 
   if (drivers.length === 0) {
     const row = document.createElement('tr')
     const cell = createTextCell(emptyMessage)
-    cell.colSpan = 5
+    cell.colSpan = 6
     cell.className = 'table-message'
     row.append(cell)
     driverRows.append(row)
@@ -180,6 +182,7 @@ function renderDrivers(drivers: DriverSnapshot[], emptyMessage: string): void {
     const row = document.createElement('tr')
     row.append(
       createTextCell(driver.driverId),
+      createTextCell(driver.activeOrderId ?? 'No active order'),
       createTextCell(driver.city),
     )
 
@@ -280,7 +283,8 @@ async function refreshDelivery(): Promise<void> {
     if (!response.ok) {
       throw new Error(`Delivery service returned HTTP ${response.status}.`)
     }
-    return parseCourierSnapshot(await response.json()).drivers
+    const snapshot = parseCourierSnapshot(await response.json())
+    return mapDriversToActiveOrders(snapshot.drivers, snapshot.activeAssignments)
   })
 
   renderSourceStatus(deliveryStatus, 'Delivery', deliveryState)

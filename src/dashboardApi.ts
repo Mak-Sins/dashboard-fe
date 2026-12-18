@@ -8,6 +8,14 @@ export interface DriverSnapshot {
 
 export interface CourierSnapshot {
   drivers: DriverSnapshot[]
+  activeAssignments: ActiveAssignmentSnapshot[]
+}
+
+export interface ActiveAssignmentSnapshot {
+  assignmentId: string
+  orderId: string
+  driverId: string
+  completionDueAt: string
 }
 
 export type OrderSource = 'online' | 'in-store'
@@ -91,12 +99,28 @@ function parseDriver(value: unknown, index: number): DriverSnapshot {
   }
 }
 
+function parseActiveAssignment(value: unknown, index: number): ActiveAssignmentSnapshot {
+  if (!isRecord(value)) {
+    throw new Error(`Courier snapshot active assignment ${index + 1} is invalid.`)
+  }
+
+  return {
+    assignmentId: requireString(value.assignmentId, `assignmentId for active assignment ${index + 1}`),
+    orderId: requireString(value.orderId, `orderId for active assignment ${index + 1}`),
+    driverId: requireString(value.driverId, `driverId for active assignment ${index + 1}`),
+    completionDueAt: requireTimestamp(value.completionDueAt, `completionDueAt for active assignment ${index + 1}`),
+  }
+}
+
 export function parseCourierSnapshot(value: unknown): CourierSnapshot {
-  if (!isRecord(value) || !Array.isArray(value.drivers)) {
+  if (!isRecord(value) || !Array.isArray(value.drivers) || !Array.isArray(value.activeAssignments)) {
     throw new Error('Courier snapshot has an invalid response shape.')
   }
 
-  return { drivers: value.drivers.map(parseDriver) }
+  return {
+    drivers: value.drivers.map(parseDriver),
+    activeAssignments: value.activeAssignments.map(parseActiveAssignment),
+  }
 }
 
 function requireOrderString(value: unknown, field: string, serviceName: string): string {
