@@ -12,8 +12,8 @@
 
 ## 3. Documentation and integrated verification
 
-- [ ] 3.1 Update the dashboard README with the required service APIs, the Active/Finished/Other behavior, and the service-before-dashboard implementation order; verify the documented local startup and proxy paths are accurate.
-- [ ] 3.2 With the three service API changes available, verify the local dashboard proxy, driver order IDs, city display, lifecycle tabs, 30-row Finished/Other limit, and isolated service failures; run `npm test` and `npm run build`.
+- [x] 3.1 Update the dashboard README with the required service APIs, the Active/Finished/Other behavior, and the service-before-dashboard implementation order; verify the documented local startup and proxy paths are accurate.
+- [x] 3.2 With the three service API changes available, verify the local dashboard proxy, driver order IDs, city display, lifecycle tabs, 30-row Finished/Other limit, and isolated service failures; run `npm test` and `npm run build`.
 
 ## Workflow follow-up
 
